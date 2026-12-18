@@ -2561,8 +2561,6 @@ def monthly_stops():
                    z.Тип_лифта AS lift_type,
                    FROM_UNIXTIME(z.Дата_заявки, '%d.%m.%Y %H:%i') AS stopped_at,
                    FROM_UNIXTIME(z.Дата_запуска, '%d.%m.%Y %H:%i') AS restarted_at,
-                   LEAST(COALESCE(z.Дата_запуска, limits.period_end), limits.period_end)
-                       - GREATEST(z.Дата_заявки, limits.period_start) AS seconds,
                    COALESCE(z.Дата_запуска, UNIX_TIMESTAMP()) - z.Дата_заявки AS total_seconds
             FROM {table_name} z
             CROSS JOIN (
@@ -2579,7 +2577,7 @@ def monthly_stops():
               AND z.Дата_заявки < limits.period_end
               AND COALESCE(z.Дата_запуска, UNIX_TIMESTAMP()) > z.Дата_заявки + 86400
               {city_filter}
-            ORDER BY g.город, seconds DESC, z.id DESC
+            ORDER BY g.город, total_seconds DESC, z.id DESC
         ''', tuple(params))
         columns = [column[0] for column in cursor.description]
         stops = [dict(zip(columns, row)) for row in cursor.fetchall()]

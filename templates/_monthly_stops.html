@@ -20,7 +20,7 @@
             color: var(--color-ink);
             font-weight: 600;
         }
-        .report-table .total-duration { color: var(--color-title); white-space: nowrap; }
+        .report-table .total-duration { color: var(--color-title); }
         .report-table .mobile-status { display: none; }
         @media (max-width: 1220px) {
             .report-table.has-details .mobile-status { display: inline; }
@@ -31,7 +31,7 @@
 </head>
 <body>
 {% macro duration(seconds) -%}
-    {{ (seconds // 3600) | int }} ч {{ ((seconds // 60) % 60) | int }} мин {{ (seconds % 60) | int }} сек
+    {{ (seconds // 86400) | int }} дн. {{ ((seconds // 3600) % 24) | int }} часов, {{ ((seconds // 60) % 60) | int }} мин.
 {%- endmacro %}
 <main>
     <header class="page-header">
@@ -90,8 +90,7 @@
                 <th scope="col">№ заявки</th>
                 <th scope="col">Остановка</th>
                 <th scope="col">Запуск</th>
-                <th scope="col">Простой за месяц</th>
-                <th scope="col">Общий простой</th>
+                <th scope="col">Длительность остановки</th>
             </tr>
         </thead>
         <tbody>
@@ -107,8 +106,7 @@
                     <span class="restart-date">{{ stop.restarted_at or 'Ещё остановлен' }}</span>
                     <span class="mobile-status">{{ 'Запущен' if stop.restarted_at else 'Ещё остановлен' }}</span>
                 </td>
-                <td data-label="Простой за месяц" class="report-detail">{{ duration(stop.seconds) }}</td>
-                <td data-label="Общий простой"><strong class="total-duration">{{ duration(stop.total_seconds) }}</strong></td>
+                <td data-label="Длительность остановки"><strong class="total-duration">{{ duration(stop.total_seconds) }}</strong></td>
                 <td class="card-toggle-cell" hidden>
                     <button class="card-toggle" type="button" aria-expanded="false">Подробнее</button>
                 </td>

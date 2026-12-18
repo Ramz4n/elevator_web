@@ -162,7 +162,6 @@
 		margin-bottom: 16px;
 	}
 	.stat-grid .card { margin-bottom: 0; }
-	.stat-card-wide { grid-column: 1 / -1; }
 	.stat-card,
 	.stat-card:hover {
 		color: inherit;
@@ -290,8 +289,8 @@
 	</style>
 </head>
 <body>
-{% macro stat_card(title, path, value_id=none, value=none, text=none, alert=none, flag=none, wide=false) %}
-<a class="card stat-card{% if wide %} stat-card-wide{% endif %}{% if alert and value %} stat-alert-{{ alert }}{% endif %}" href="{{ path }}" data-path="{{ path }}"{% if alert %} data-alert="{{ alert }}"{% endif %}>
+{% macro stat_card(title, path, value_id=none, value=none, text=none, alert=none, flag=none) %}
+<a class="card stat-card{% if alert and value %} stat-alert-{{ alert }}{% endif %}" href="{{ path }}" data-path="{{ path }}"{% if alert %} data-alert="{{ alert }}"{% endif %}>
 	<div class="card-body">
 		<h5 class="card-title">{{ title }}</h5>
 		{% if value_id %}
@@ -348,7 +347,8 @@
 									{{ stat_card('Связь', '/_svyaz', 'svyaz', data2[0][3]) }}
 									{{ stat_card('Обращений/мес.', '/_obrasch', 'vsego', data2[0][0]) }}
 									{{ stat_card('Кол-во лифтов', '/kolvo_lifts', 'data1', data1[0][0]) }}
-									{{ stat_card('Поиск заявок', '/_search', text='Найти', wide=true) }}
+									{{ stat_card('Поиск заявок', '/_search', text='Найти') }}
+									{{ stat_card('Простой больше суток', url_for('monthly_stops'), text='Отчёт') }}
 							</div>
 						</div>
 					</div>

@@ -18,9 +18,9 @@ from flask_limiter.util import get_remote_address
 import pymemcache
 from flask_caching import Cache
 from db_manager import DataBaseManager
-from datetime import datetime
+from datetime import datetime, timedelta
 from waitress import serve
-from analytics import (DOWNTIME_REASONS, FALSE_TICKET_SQL, LIFT_DEFAULT_PERIOD, LIFT_PERIODS, NOISE_TICKET_SQL,
+from analytics import (DOWNTIME_REASONS, FALSE_TICKET_SQL, LIFT_DEFAULT_PERIOD, LIFT_PERIODS, MONTHS, NOISE_TICKET_SQL,
                        build_analytics,
                        build_attention, build_city, build_lift, build_mechanics, status_period, choose_period, complete_months, lift_months, repair_text, ticket_view)
 from yearly_stats_cache import yearly_cache  # Кэширование годовой статистики
@@ -2519,6 +2519,75 @@ def _search():
         return jsonify({'data1': tickets})
 
     return render_template('_search.html')
+
+
+@tester.route('/_monthly_stops')
+@login_required
+def monthly_stops():
+    current_month = datetime.now().date().replace(day=1)
+    year = request.args.get('year', current_month.year, type=int)
+    month = request.args.get('monthList', current_month.month, type=int)
+    try:
+        month_start = datetime.strptime(
+            request.args.get('month', f'{year:04d}-{month:02d}'), '%Y-%m'
+        ).date()
+        if not datetime(1970, 2, 1).date() <= month_start <= current_month:
+            month_start = current_month
+    except ValueError:
+        month_start = current_month
+    month_end = (month_start + timedelta(days=31)).replace(day=1)
+
+    city = request.args.get('city', request.args.get('selectedCity', 'all'))
+    table_name = session.get('table_name', db_table)
+    with closing(get_db_manager().connect()) as connection:
+        cursor = connection.cursor()
+        cities = fetch_cities(cursor)
+        cursor.execute(f"""
+            SELECT YEAR(FROM_UNIXTIME(MIN(Дата_заявки)))
+            FROM {table_name}
+            WHERE Причина = ? AND pc_id IS NOT NULL AND id_лифт IS NOT NULL
+        """, ('Остановлен',))
+        first_year = cursor.fetchone()[0] or current_month.year
+        first_year = max(1970, min(first_year, month_start.year))
+        if city not in cities:
+            city = 'all'
+        city_filter = 'AND g.город = ?' if city != 'all' else ''
+        params = [month_start.isoformat(), month_end.isoformat(), 'Остановлен']
+        if city != 'all':
+            params.append(city)
+        cursor.execute(f'''
+            SELECT g.город AS city, z.id_лифт AS lift_id, z.Номер_заявки AS ticket,
+                   CONCAT_WS(', ', s.улица, d.номер, CONCAT('под. ', p.номер)) AS address,
+                   z.Тип_лифта AS lift_type,
+                   FROM_UNIXTIME(z.Дата_заявки, '%d.%m.%Y %H:%i') AS stopped_at,
+                   FROM_UNIXTIME(z.Дата_запуска, '%d.%m.%Y %H:%i') AS restarted_at,
+                   LEAST(COALESCE(z.Дата_запуска, limits.period_end), limits.period_end)
+                       - GREATEST(z.Дата_заявки, limits.period_start) AS seconds,
+                   COALESCE(z.Дата_запуска, UNIX_TIMESTAMP()) - z.Дата_заявки AS total_seconds
+            FROM {table_name} z
+            CROSS JOIN (
+                SELECT UNIX_TIMESTAMP(?) AS period_start,
+                       LEAST(UNIX_TIMESTAMP(?), UNIX_TIMESTAMP()) AS period_end
+            ) AS limits
+            JOIN goroda g ON z.id_город = g.id
+            LEFT JOIN street s ON z.id_улица = s.id
+            LEFT JOIN doma d ON z.id_дом = d.id
+            LEFT JOIN padik p ON z.id_подъезд = p.id
+            WHERE z.Причина = ? AND z.pc_id IS NOT NULL AND z.id_лифт IS NOT NULL
+              AND LOWER(COALESCE(z.Комментарий, '')) NOT IN ('ложная', 'на момент')
+              AND z.Дата_заявки >= limits.period_start
+              AND z.Дата_заявки < limits.period_end
+              AND COALESCE(z.Дата_запуска, UNIX_TIMESTAMP()) > z.Дата_заявки + 86400
+              {city_filter}
+            ORDER BY g.город, seconds DESC, z.id DESC
+        ''', tuple(params))
+        columns = [column[0] for column in cursor.description]
+        stops = [dict(zip(columns, row)) for row in cursor.fetchall()]
+
+    return render_template('_monthly_stops.html', cities=cities, city=city, stops=stops,
+                           selected_month=month_start.month, selected_year=month_start.year,
+                           current_month=current_month, months=MONTHS,
+                           years=range(current_month.year, first_year - 1, -1))
 
 
 @tester.route('/error', methods=['GET', 'POST'])

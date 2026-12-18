@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Простой больше суток</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/theme.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/page-title.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/tables.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/search-list.css') }}">
+    <style>
+        .report-rule { margin: -8px auto 16px; }
+        .report-summary {
+            margin: 0 0 12px;
+            padding: 10px 14px;
+            border: 1px solid var(--color-border);
+            border-radius: 8px;
+            background: var(--color-surface);
+            color: var(--color-ink);
+            font-weight: 600;
+        }
+        .report-table .total-duration { color: var(--color-title); white-space: nowrap; }
+        .report-table .mobile-status { display: none; }
+        @media (max-width: 1220px) {
+            .report-table.has-details .mobile-status { display: inline; }
+            .report-table.has-details tr:not(.card-open) .restart-date { display: none; }
+            .report-table.has-details .card-open .mobile-status { display: none; }
+        }
+    </style>
+</head>
+<body>
+{% macro duration(seconds) -%}
+    {{ (seconds // 3600) | int }} ч {{ ((seconds // 60) % 60) | int }} мин {{ (seconds % 60) | int }} сек
+{%- endmacro %}
+<main>
+    <header class="page-header">
+        <a class="btn btn-success"
+           href="{{ url_for('base', city=city, month=selected_month, year=selected_year) }}">Назад</a>
+        <div class="search-title">
+            <h2>Простой больше суток</h2>
+            <p class="search-subtitle">По городу, месяцу и году</p>
+        </div>
+    </header>
+    <form method="get" class="search-container form-horizontal">
+        <div class="form-group">
+            <label class="customLabel" for="stop-month">Месяц</label>
+            <select class="customSelect" id="stop-month" name="monthList"
+                    data-current-month="{{ current_month.month }}">
+                {% for name in months %}
+                <option value="{{ loop.index }}"{% if selected_month == loop.index %} selected{% endif %}>{{ name | capitalize }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="customLabel" for="stop-year">Год</label>
+            <select class="customSelect" id="stop-year" name="year" data-current-year="{{ current_month.year }}">
+                {% for year in years %}
+                <option value="{{ year }}"{% if selected_year == year %} selected{% endif %}>{{ year }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <label class="customLabel" for="stop-city">Город</label>
+            <select class="customSelect" id="stop-city" name="city">
+                <option value="all"{% if city == 'all' %} selected{% endif %}>Все города</option>
+                {% for name in cities %}
+                <option value="{{ name }}"{% if city == name %} selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="form-group">
+            <button type="submit" class="btn btn1 btn-success">Показать</button>
+        </div>
+    </form>
+
+    <p class="search-hint report-rule">В отчёт входят остановки, начавшиеся в выбранном месяце и продлившиеся больше 24 часов.</p>
+    {% if stops %}
+    <p class="report-summary">
+        {{ months[selected_month - 1] | capitalize }} {{ selected_year }} ·
+        {{ 'Все города' if city == 'all' else city }} ·
+        Лифтов: {{ stops | map(attribute='lift_id') | unique | list | length }}
+    </p>
+    <table class="table fixed-header report-table">
+        <thead>
+            <tr>
+                <th scope="col">Город</th>
+                <th scope="col">Адрес</th>
+                <th scope="col">Лифт</th>
+                <th scope="col">№ заявки</th>
+                <th scope="col">Остановка</th>
+                <th scope="col">Запуск</th>
+                <th scope="col">Простой за месяц</th>
+                <th scope="col">Общий простой</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for stop in stops %}
+            <tr>
+                <td data-label="Город"{% if city != 'all' %} class="report-detail"{% endif %}>{{ stop.city }}</td>
+                <td data-label="Адрес">{{ stop.address or '—' }}</td>
+                <td data-label="Лифт"><span><a href="{{ url_for('lift_card', id=stop.lift_id) }}">№ {{ stop.lift_id }}</a>
+                    {{ stop.lift_type or '' }}</span></td>
+                <td data-label="№ заявки" class="report-detail">{{ stop.ticket }}</td>
+                <td data-label="Остановка" class="report-detail">{{ stop.stopped_at }}</td>
+                <td data-label="Запуск">
+                    <span class="restart-date">{{ stop.restarted_at or 'Ещё остановлен' }}</span>
+                    <span class="mobile-status">{{ 'Запущен' if stop.restarted_at else 'Ещё остановлен' }}</span>
+                </td>
+                <td data-label="Простой за месяц" class="report-detail">{{ duration(stop.seconds) }}</td>
+                <td data-label="Общий простой"><strong class="total-duration">{{ duration(stop.total_seconds) }}</strong></td>
+                <td class="card-toggle-cell" hidden>
+                    <button class="card-toggle" type="button" aria-expanded="false">Подробнее</button>
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="search-hint">В выбранном месяце не началось ни одной остановки длительностью больше 24 часов.</p>
+    {% endif %}
+</main>
+<script>
+    const reportMonth = document.getElementById('stop-month');
+    const reportYear = document.getElementById('stop-year');
+
+    function updateAvailableMonths() {
+        const currentYear = reportYear.value === reportYear.dataset.currentYear;
+        const latestMonth = Number(reportMonth.dataset.currentMonth);
+        for (const option of reportMonth.options) {
+            option.disabled = currentYear && Number(option.value) > latestMonth;
+        }
+        if (reportMonth.selectedOptions[0].disabled) {
+            reportMonth.value = latestMonth;
+        }
+    }
+
+    reportYear.addEventListener('change', updateAvailableMonths);
+    updateAvailableMonths();
+
+    const reportTable = document.querySelector('.report-table');
+    if (reportTable) {
+        reportTable.classList.add('has-details');
+        reportTable.querySelectorAll('.report-detail').forEach(cell => cell.classList.add('card-extra'));
+        reportTable.querySelectorAll('.card-toggle-cell').forEach(cell => { cell.hidden = false; });
+        reportTable.addEventListener('click', event => {
+            const button = event.target.closest('.card-toggle');
+            if (!button) return;
+            const expanded = button.closest('tr').classList.toggle('card-open');
+            button.setAttribute('aria-expanded', String(expanded));
+            button.textContent = expanded ? 'Свернуть' : 'Подробнее';
+        });
+    }
+</script>
+</body>
+</html>
